@@ -1,0 +1,591 @@
+class NightMarketGame {
+    constructor() {
+        this.gameState = null;
+        this.products = {};
+        this.selectedCustomer = null;
+        this.selectedProduct = null;
+        this.selectedReadyOrder = null;
+        this.gameLoop = null;
+        this.lastUpdate = Date.now();
+        this.isGameRunning = false;
+        
+        this.init();
+    }
+
+    init() {
+        this.cacheElements();
+        this.bindEvents();
+        this.loadProducts();
+        this.checkLastGame();
+    }
+
+    cacheElements() {
+        this.elements = {
+            startOverlay: document.getElementById('start-overlay'),
+            resultOverlay: document.getElementById('result-overlay'),
+            btnStart: document.getElementById('btn-start'),
+            btnRestart: document.getElementById('btn-restart'),
+            btnPrepare: document.getElementById('btn-prepare'),
+            btnDeliver: document.getElementById('btn-deliver'),
+            
+            income: document.getElementById('income'),
+            reputation: document.getElementById('reputation'),
+            reputationFill: document.getElementById('reputation-fill'),
+            served: document.getElementById('served'),
+            lost: document.getElementById('lost'),
+            timer: document.getElementById('timer'),
+            
+            productsGrid: document.getElementById('products-grid'),
+            queueContainer: document.getElementById('queue-container'),
+            stockList: document.getElementById('stock-list'),
+            preparingList: document.getElementById('preparing-list'),
+            readyList: document.getElementById('ready-list'),
+            
+            selectedInfo: document.getElementById('selected-info'),
+            toastContainer: document.getElementById('toast-container'),
+            
+            lastGameSection: document.getElementById('last-game-section'),
+            lastGameStats: document.getElementById('last-game-stats'),
+            
+            resultIncome: document.getElementById('result-income'),
+            resultServed: document.getElementById('result-served'),
+            resultLost: document.getElementById('result-lost'),
+            resultReputation: document.getElementById('result-reputation'),
+            resultRating: document.getElementById('result-rating')
+        };
+    }
+
+    bindEvents() {
+        this.elements.btnStart.addEventListener('click', () => this.startGame());
+        this.elements.btnRestart.addEventListener('click', () => this.restartGame());
+        this.elements.btnPrepare.addEventListener('click', () => this.prepareOrder());
+        this.elements.btnDeliver.addEventListener('click', () => this.deliverOrder());
+    }
+
+    async loadProducts() {
+        try {
+            const response = await fetch('/api/products');
+            this.products = await response.json();
+            this.renderProducts();
+        } catch (error) {
+            console.error('加载商品失败:', error);
+            this.showToast('加载商品失败，请刷新页面重试', 'error');
+        }
+    }
+
+    async checkLastGame() {
+        try {
+            const response = await fetch('/api/game/last');
+            const lastGame = await response.json();
+            
+            if (lastGame && lastGame.timestamp) {
+                this.elements.lastGameSection.style.display = 'block';
+                this.elements.lastGameStats.innerHTML = `
+                    <div class="last-stat">
+                        <span class="last-stat-label">收入</span>
+                        <span class="last-stat-value">¥${lastGame.income}</span>
+                    </div>
+                    <div class="last-stat">
+                        <span class="last-stat-label">服务人数</span>
+                        <span class="last-stat-value">${lastGame.customers_served}</span>
+                    </div>
+                    <div class="last-stat">
+                        <span class="last-stat-label">流失人数</span>
+                        <span class="last-stat-value">${lastGame.customers_lost}</span>
+                    </div>
+                    <div class="last-stat">
+                        <span class="last-stat-label">口碑</span>
+                        <span class="last-stat-value">${lastGame.reputation}</span>
+                    </div>
+                `;
+            }
+        } catch (error) {
+            console.error('检查上一局游戏失败:', error);
+        }
+    }
+
+    async startGame() {
+        try {
+            const response = await fetch('/api/game/start', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' }
+            });
+            const result = await response.json();
+            
+            if (result.success) {
+                this.elements.startOverlay.style.display = 'none';
+                this.isGameRunning = true;
+                this.lastUpdate = Date.now();
+                this.selectedCustomer = null;
+                this.selectedProduct = null;
+                this.selectedReadyOrder = null;
+                this.gameLoop = setInterval(() => this.update(), 100);
+                this.showToast('游戏开始！快去接待顾客吧！', 'success');
+                this.updateSelectedInfo();
+            }
+        } catch (error) {
+            console.error('开始游戏失败:', error);
+            this.showToast('开始游戏失败，请重试', 'error');
+        }
+    }
+
+    async restartGame() {
+        this.elements.resultOverlay.style.display = 'none';
+        this.elements.startOverlay.style.display = 'flex';
+        this.checkLastGame();
+    }
+
+    async update() {
+        if (!this.isGameRunning) return;
+        
+        const now = Date.now();
+        const deltaTime = (now - this.lastUpdate) / 1000;
+        this.lastUpdate = now;
+        
+        try {
+            const response = await fetch('/api/game/update', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ delta_time: deltaTime })
+            });
+            const result = await response.json();
+            
+            if (result.game_over) {
+                this.endGame(result.result);
+                return;
+            }
+            
+            if (result.state) {
+                this.gameState = result.state;
+                this.updateUI();
+                
+                if (result.customers_lost > 0) {
+                    this.showToast(`${result.customers_lost} 位顾客等不及离开了...`, 'error');
+                }
+                
+                if (result.orders_ready > 0) {
+                    this.showToast('有订单制作完成了！', 'success');
+                }
+            }
+        } catch (error) {
+            console.error('更新游戏状态失败:', error);
+        }
+    }
+
+    endGame(result) {
+        this.isGameRunning = false;
+        clearInterval(this.gameLoop);
+        
+        this.elements.resultIncome.textContent = `¥${result.income}`;
+        this.elements.resultServed.textContent = result.customers_served;
+        this.elements.resultLost.textContent = result.customers_lost;
+        this.elements.resultReputation.textContent = result.reputation;
+        
+        let ratingClass = 'poor';
+        let ratingText = '再接再厉';
+        
+        if (result.income >= 200 && result.reputation >= 70) {
+            ratingClass = 'excellent';
+            ratingText = '🌟 优秀摊主！生意兴隆！';
+        } else if (result.income >= 150 && result.reputation >= 50) {
+            ratingClass = 'good';
+            ratingText = '👍 不错！顾客们都很满意！';
+        } else if (result.income >= 80) {
+            ratingClass = 'average';
+            ratingText = '😐 一般般，还需要努力哦';
+        } else {
+            ratingClass = 'poor';
+            ratingText = '😢 需要多加练习呢';
+        }
+        
+        this.elements.resultRating.innerHTML = `<span class="rating-text ${ratingClass}">${ratingText}</span>`;
+        this.elements.resultOverlay.style.display = 'flex';
+    }
+
+    updateUI() {
+        if (!this.gameState) return;
+        
+        this.elements.income.textContent = `¥${this.gameState.income}`;
+        this.elements.reputation.textContent = this.gameState.reputation;
+        this.elements.reputationFill.style.width = `${this.gameState.reputation}%`;
+        this.elements.served.textContent = this.gameState.customers_served;
+        this.elements.lost.textContent = this.gameState.customers_lost;
+        
+        const minutes = Math.floor(this.gameState.time_left / 60);
+        const seconds = Math.floor(this.gameState.time_left % 60);
+        this.elements.timer.textContent = `${String(minutes).padStart(2, '0')}:${String(seconds).padStart(2, '0')}`;
+        
+        const timerStat = this.elements.timer.closest('.stat-item');
+        if (this.gameState.time_left < 30) {
+            timerStat.classList.add('warning');
+        } else {
+            timerStat.classList.remove('warning');
+        }
+        
+        this.renderStock(this.gameState.stock);
+        this.renderQueue(this.gameState.queue);
+        this.renderPreparing(this.gameState.preparing_orders);
+        this.renderReady(this.gameState.ready_orders);
+        this.updateProducts();
+        this.updateButtons();
+    }
+
+    renderProducts() {
+        this.elements.productsGrid.innerHTML = '';
+        
+        for (const [id, product] of Object.entries(this.products)) {
+            const productIcons = {
+                '1': '🧀',
+                '2': '🍢',
+                '3': '🌮',
+                '4': '🧋',
+                '5': '🍗',
+                '6': '🐙'
+            };
+            
+            const card = document.createElement('div');
+            card.className = 'product-card';
+            card.dataset.productId = id;
+            card.innerHTML = `
+                <div class="product-icon">${productIcons[id] || '🍜'}</div>
+                <div class="product-name">${product.name}</div>
+                <div class="product-price">¥${product.price}</div>
+                <div class="product-cook-time">⏱ ${product.cook_time}秒</div>
+            `;
+            
+            card.addEventListener('click', () => this.selectProduct(id, card));
+            this.elements.productsGrid.appendChild(card);
+        }
+    }
+
+    updateProducts() {
+        if (!this.gameState) return;
+        
+        const cards = this.elements.productsGrid.querySelectorAll('.product-card');
+        cards.forEach(card => {
+            const productId = card.dataset.productId;
+            const stock = this.gameState.stock[productId] || 0;
+            
+            if (stock <= 0) {
+                card.classList.add('out-of-stock');
+            } else {
+                card.classList.remove('out-of-stock');
+            }
+            
+            if (this.selectedProduct === productId) {
+                card.classList.add('selected');
+            } else {
+                card.classList.remove('selected');
+            }
+        });
+    }
+
+    renderStock(stock) {
+        this.elements.stockList.innerHTML = '';
+        
+        for (const [id, count] of Object.entries(stock)) {
+            const product = this.products[id];
+            if (!product) continue;
+            
+            const item = document.createElement('div');
+            item.className = 'stock-item';
+            item.innerHTML = `
+                <span class="stock-name">${product.name}</span>
+                <span class="stock-count ${count <= 3 ? 'low' : ''}">${count}</span>
+            `;
+            this.elements.stockList.appendChild(item);
+        }
+    }
+
+    renderQueue(customers) {
+        if (customers.length === 0) {
+            this.elements.queueContainer.innerHTML = `
+                <div class="empty-queue">
+                    <p>等待顾客中...</p>
+                </div>
+            `;
+            return;
+        }
+        
+        this.elements.queueContainer.innerHTML = '';
+        
+        customers.forEach(customer => {
+            const card = document.createElement('div');
+            card.className = 'customer-card';
+            card.dataset.customerId = customer.id;
+            
+            if (this.selectedCustomer === customer.id) {
+                card.classList.add('selected');
+            }
+            
+            const waitPercentage = customer.wait_percentage;
+            const isUrgent = waitPercentage < 30;
+            
+            card.innerHTML = `
+                <div class="customer-header">
+                    <div class="customer-info">
+                        <span class="customer-avatar">${customer.avatar}</span>
+                        <span class="customer-name">${customer.name}</span>
+                    </div>
+                    <span style="font-size: 0.8rem; opacity: 0.7;">
+                        ${customer.remaining_wait.toFixed(1)}秒
+                    </span>
+                </div>
+                <div class="customer-order">
+                    ${customer.order.map(pid => `
+                        <span class="order-item">${this.products[pid]?.name || '?'}</span>
+                    `).join('')}
+                </div>
+                <div class="wait-time-bar">
+                    <div class="wait-time-fill ${isUrgent ? 'urgent' : ''}" 
+                         style="width: ${waitPercentage}%"></div>
+                </div>
+            `;
+            
+            card.addEventListener('click', () => this.selectCustomer(customer.id, card));
+            this.elements.queueContainer.appendChild(card);
+        });
+    }
+
+    renderPreparing(orders) {
+        if (orders.length === 0) {
+            this.elements.preparingList.innerHTML = `
+                <div class="empty-preparing">
+                    <p>暂无制作中的订单</p>
+                </div>
+            `;
+            return;
+        }
+        
+        this.elements.preparingList.innerHTML = '';
+        
+        orders.forEach(order => {
+            const item = document.createElement('div');
+            item.className = 'preparing-item';
+            item.innerHTML = `
+                <div class="order-header">
+                    <span class="order-product">${order.product.name}</span>
+                    <span class="order-customer">→ ${order.customer_name}</span>
+                </div>
+                <div class="progress-bar">
+                    <div class="progress-fill" style="width: ${order.progress}%"></div>
+                </div>
+            `;
+            this.elements.preparingList.appendChild(item);
+        });
+    }
+
+    renderReady(orders) {
+        if (orders.length === 0) {
+            this.elements.readyList.innerHTML = `
+                <div class="empty-ready">
+                    <p>暂无已完成的订单</p>
+                </div>
+            `;
+            return;
+        }
+        
+        this.elements.readyList.innerHTML = '';
+        
+        orders.forEach(order => {
+            const item = document.createElement('div');
+            item.className = 'ready-item';
+            item.dataset.orderId = order.id;
+            
+            if (this.selectedReadyOrder === order.id) {
+                item.classList.add('selected');
+            }
+            
+            item.innerHTML = `
+                <div class="order-header">
+                    <span class="order-product">✅ ${order.product.name}</span>
+                    <span class="order-customer">给 ${order.customer_name}</span>
+                </div>
+            `;
+            
+            item.addEventListener('click', () => this.selectReadyOrder(order.id, item));
+            this.elements.readyList.appendChild(item);
+        });
+    }
+
+    selectCustomer(customerId, card) {
+        if (this.selectedCustomer === customerId) {
+            this.selectedCustomer = null;
+            card.classList.remove('selected');
+        } else {
+            this.selectedCustomer = customerId;
+            document.querySelectorAll('.customer-card').forEach(c => c.classList.remove('selected'));
+            card.classList.add('selected');
+        }
+        this.updateSelectedInfo();
+        this.updateButtons();
+    }
+
+    selectProduct(productId, card) {
+        const stock = this.gameState?.stock?.[productId] || 0;
+        if (stock <= 0) {
+            this.showToast(`${this.products[productId].name} 库存不足！`, 'error');
+            return;
+        }
+        
+        if (this.selectedProduct === productId) {
+            this.selectedProduct = null;
+            card.classList.remove('selected');
+        } else {
+            this.selectedProduct = productId;
+            document.querySelectorAll('.product-card').forEach(c => c.classList.remove('selected'));
+            card.classList.add('selected');
+        }
+        this.updateSelectedInfo();
+        this.updateButtons();
+    }
+
+    selectReadyOrder(orderId, item) {
+        if (this.selectedReadyOrder === orderId) {
+            this.selectedReadyOrder = null;
+            item.classList.remove('selected');
+        } else {
+            this.selectedReadyOrder = orderId;
+            document.querySelectorAll('.ready-item').forEach(i => i.classList.remove('selected'));
+            item.classList.add('selected');
+        }
+        this.updateSelectedInfo();
+        this.updateButtons();
+    }
+
+    updateSelectedInfo() {
+        let info = '请先选择顾客，再选择商品';
+        
+        if (this.selectedCustomer && this.selectedProduct) {
+            const customer = this.gameState?.queue?.find(c => c.id === this.selectedCustomer);
+            const product = this.products[this.selectedProduct];
+            
+            if (customer && product) {
+                const hasOrder = customer.order.includes(this.selectedProduct);
+                if (hasOrder) {
+                    info = `为 ${customer.name} 制作 ${product.name}`;
+                } else {
+                    info = `⚠️ ${customer.name} 没有点 ${product.name}`;
+                }
+            }
+        } else if (this.selectedCustomer) {
+            const customer = this.gameState?.queue?.find(c => c.id === this.selectedCustomer);
+            if (customer) {
+                info = `已选中: ${customer.name}，请选择他点的商品`;
+            }
+        } else if (this.selectedProduct) {
+            const product = this.products[this.selectedProduct];
+            if (product) {
+                info = `已选择: ${product.name}，请先选择一位顾客`;
+            }
+        } else if (this.selectedReadyOrder && this.selectedCustomer) {
+            const order = this.gameState?.ready_orders?.find(o => o.id === this.selectedReadyOrder);
+            const customer = this.gameState?.queue?.find(c => c.id === this.selectedCustomer);
+            
+            if (order && customer) {
+                if (order.customer_id === customer.id) {
+                    info = `将 ${order.product.name} 交付给 ${customer.name}`;
+                } else {
+                    info = `⚠️ ${order.product.name} 是给 ${order.customer_name} 的`;
+                }
+            }
+        } else if (this.selectedReadyOrder) {
+            const order = this.gameState?.ready_orders?.find(o => o.id === this.selectedReadyOrder);
+            if (order) {
+                info = `已选中: ${order.product.name}，请选择顾客 ${order.customer_name}`;
+            }
+        }
+        
+        this.elements.selectedInfo.innerHTML = `<p>${info}</p>`;
+    }
+
+    updateButtons() {
+        const canPrepare = this.selectedCustomer && this.selectedProduct && this.isGameRunning;
+        const canDeliver = this.selectedReadyOrder && this.selectedCustomer && this.isGameRunning;
+        
+        this.elements.btnPrepare.disabled = !canPrepare;
+        this.elements.btnDeliver.disabled = !canDeliver;
+    }
+
+    async prepareOrder() {
+        if (!this.selectedCustomer || !this.selectedProduct) return;
+        
+        try {
+            const response = await fetch('/api/order/prepare', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    product_id: this.selectedProduct,
+                    customer_id: this.selectedCustomer
+                })
+            });
+            const result = await response.json();
+            
+            if (result.success) {
+                this.showToast(result.message, 'success');
+                this.selectedProduct = null;
+                document.querySelectorAll('.product-card').forEach(c => c.classList.remove('selected'));
+                this.updateSelectedInfo();
+            } else {
+                this.showToast(result.message, 'error');
+            }
+        } catch (error) {
+            console.error('制作订单失败:', error);
+            this.showToast('制作订单失败，请重试', 'error');
+        }
+    }
+
+    async deliverOrder() {
+        if (!this.selectedReadyOrder || !this.selectedCustomer) return;
+        
+        try {
+            const response = await fetch('/api/order/deliver', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    order_id: this.selectedReadyOrder,
+                    customer_id: this.selectedCustomer
+                })
+            });
+            const result = await response.json();
+            
+            if (result.success) {
+                this.showToast(result.message, 'success');
+                this.selectedReadyOrder = null;
+                
+                if (result.customer_served) {
+                    this.selectedCustomer = null;
+                    document.querySelectorAll('.customer-card').forEach(c => c.classList.remove('selected'));
+                }
+                this.updateSelectedInfo();
+            } else {
+                this.showToast(result.message, 'error');
+                if (result.reputation_change) {
+                    this.selectedReadyOrder = null;
+                    this.updateSelectedInfo();
+                }
+            }
+        } catch (error) {
+            console.error('交付订单失败:', error);
+            this.showToast('交付订单失败，请重试', 'error');
+        }
+    }
+
+    showToast(message, type = 'info') {
+        const toast = document.createElement('div');
+        toast.className = `toast ${type}`;
+        toast.textContent = message;
+        
+        this.elements.toastContainer.appendChild(toast);
+        
+        setTimeout(() => {
+            if (toast.parentNode) {
+                toast.parentNode.removeChild(toast);
+            }
+        }, 3000);
+    }
+}
+
+document.addEventListener('DOMContentLoaded', () => {
+    new NightMarketGame();
+});

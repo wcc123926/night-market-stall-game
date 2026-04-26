@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>夜市摊位经营游戏</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+</head>
+<body>
+    <div class="game-container">
+        <header class="game-header">
+            <h1>🌙 夜市摊位经营游戏 🍢</h1>
+            <div class="header-stats">
+                <div class="stat-item">
+                    <span class="stat-label">收入</span>
+                    <span class="stat-value" id="income">¥0</span>
+                </div>
+                <div class="stat-item">
+                    <span class="stat-label">口碑</span>
+                    <div class="reputation-bar">
+                        <div class="reputation-fill" id="reputation-fill" style="width: 50%"></div>
+                    </div>
+                    <span class="stat-value" id="reputation">50</span>
+                </div>
+                <div class="stat-item">
+                    <span class="stat-label">服务人数</span>
+                    <span class="stat-value" id="served">0</span>
+                </div>
+                <div class="stat-item">
+                    <span class="stat-label">流失人数</span>
+                    <span class="stat-value" id="lost">0</span>
+                </div>
+                <div class="stat-item timer">
+                    <span class="stat-label">时间</span>
+                    <span class="stat-value" id="timer">03:00</span>
+                </div>
+            </div>
+        </header>
+
+        <main class="game-main">
+            <div class="left-panel">
+                <section class="queue-section">
+                    <h2>📋 顾客队列</h2>
+                    <div class="queue-container" id="queue-container">
+                        <div class="empty-queue">
+                            <p>等待顾客中...</p>
+                        </div>
+                    </div>
+                </section>
+            </div>
+
+            <div class="center-panel">
+                <section class="products-section">
+                    <h2>🍜 摊位菜单</h2>
+                    <div class="products-grid" id="products-grid">
+                    </div>
+                </section>
+
+                <section class="actions-section">
+                    <h2>👆 操作区</h2>
+                    <div class="action-buttons">
+                        <button class="action-btn" id="btn-prepare" disabled>
+                            <span class="btn-icon">🔥</span>
+                            <span>制作选中商品</span>
+                        </button>
+                        <button class="action-btn" id="btn-deliver" disabled>
+                            <span class="btn-icon">📦</span>
+                            <span>交付给选中顾客</span>
+                        </button>
+                    </div>
+                    <div class="selected-info" id="selected-info">
+                        <p>请先选择顾客，再选择商品</p>
+                    </div>
+                </section>
+            </div>
+
+            <div class="right-panel">
+                <section class="stock-section">
+                    <h2>📦 库存</h2>
+                    <div class="stock-list" id="stock-list">
+                    </div>
+                </section>
+
+                <section class="preparing-section">
+                    <h2>🔥 备餐中</h2>
+                    <div class="preparing-list" id="preparing-list">
+                        <div class="empty-preparing">
+                            <p>暂无制作中的订单</p>
+                        </div>
+                    </div>
+                </section>
+
+                <section class="ready-section">
+                    <h2>✅ 已完成</h2>
+                    <div class="ready-list" id="ready-list">
+                        <div class="empty-ready">
+                            <p>暂无已完成的订单</p>
+                        </div>
+                    </div>
+                </section>
+            </div>
+        </main>
+
+        <div class="start-overlay" id="start-overlay">
+            <div class="overlay-content">
+                <h1>🌙 欢迎来到夜市！</h1>
+                <p>你经营着一个热闹的夜市小吃摊。</p>
+                <p>顾客们会带着订单陆续到来，你需要：</p>
+                <ul>
+                    <li>👆 点击顾客选中他们</li>
+                    <li>🍜 从菜单选择他们点的商品</li>
+                    <li>🔥 点击"制作"开始备餐</li>
+                    <li>✅ 制作完成后点击交付</li>
+                </ul>
+                <p class="warning">⚠️ 注意：顾客等待太久会离开！交错订单会降低口碑！</p>
+                <button class="start-btn" id="btn-start">开始游戏 🎮</button>
+                
+                <div class="last-game" id="last-game-section" style="display: none;">
+                    <h3>📊 上一局成绩</h3>
+                    <div class="last-game-stats" id="last-game-stats">
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="result-overlay" id="result-overlay" style="display: none;">
+            <div class="overlay-content result-content">
+                <h1>🎉 游戏结束！</h1>
+                <div class="result-stats">
+                    <div class="result-item">
+                        <span class="result-label">💰 总收入</span>
+                        <span class="result-value" id="result-income">¥0</span>
+                    </div>
+                    <div class="result-item">
+                        <span class="result-label">👥 服务人数</span>
+                        <span class="result-value" id="result-served">0</span>
+                    </div>
+                    <div class="result-item">
+                        <span class="result-label">😢 流失人数</span>
+                        <span class="result-value" id="result-lost">0</span>
+                    </div>
+                    <div class="result-item">
+                        <span class="result-label">⭐ 最终口碑</span>
+                        <span class="result-value" id="result-reputation">0</span>
+                    </div>
+                </div>
+                <div class="result-rating" id="result-rating">
+                </div>
+                <button class="restart-btn" id="btn-restart">再来一局 🔄</button>
+            </div>
+        </div>
+
+        <div class="toast-container" id="toast-container"></div>
+    </div>
+
+    <script src="{{ url_for('static', filename='js/game.js') }}"></script>
+</body>
+</html>
