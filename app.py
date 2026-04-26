@@ -36,7 +36,7 @@ INITIAL_STOCK = {
 CUSTOMER_NAMES = ['小明', '小红', '小华', '小丽', '小刚', '小美', '阿强', '阿花', '大明', '小芳', '阿杰', '阿玲']
 CUSTOMER_AVATARS = ['👨', '👩', '👦', '👧', '👴', '👵', '🧑', '👱', '👲', '👳', '👮', '👷', '💂', '🕵', '🧑‍⚕️', '👨‍🍳']
 
-GAME_DURATION = 180
+GAME_DURATION = 300
 
 class GameState:
     def __init__(self):
