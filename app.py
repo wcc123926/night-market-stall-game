@@ -267,39 +267,68 @@ def deliver_order():
     
     ready_order = next((o for o in game_state.ready_orders if o.id == order_id), None)
     if not ready_order:
-        return jsonify({'success': False, 'message': '该订单未准备好'})
+        return jsonify({'success': False, 'message': '该订单未准备好或已交付'})
     
     customer = next((c for c in game_state.queue if c.id == customer_id), None)
     if not customer:
         game_state.reputation = max(0, game_state.reputation - 5)
-        game_state.ready_orders.remove(ready_order)
-        return jsonify({'success': False, 'message': '顾客已经离开了，口碑下降！', 'reputation_change': -5})
+        if ready_order in game_state.ready_orders:
+            game_state.ready_orders.remove(ready_order)
+        return jsonify({
+            'success': False, 
+            'message': f'{ready_order.customer_name} 已经离开了，口碑下降！', 
+            'reputation_change': -5,
+            'current_state': game_state.to_dict()
+        })
     
     if ready_order.product_id not in customer.order:
         game_state.reputation = max(0, game_state.reputation - 3)
-        return jsonify({'success': False, 'message': f'{customer.name} 没有点这个商品！交错订单，口碑下降。', 'reputation_change': -3})
+        return jsonify({
+            'success': False, 
+            'message': f'{customer.name} 没有点 {ready_order.product["name"]}！交错订单，口碑下降。', 
+            'reputation_change': -3,
+            'current_state': game_state.to_dict()
+        })
+    
+    if ready_order.customer_id != customer_id:
+        game_state.reputation = max(0, game_state.reputation - 3)
+        return jsonify({
+            'success': False, 
+            'message': f'这份 {ready_order.product["name"]} 是给 {ready_order.customer_name} 的，不是 {customer.name} 的！交错订单，口碑下降。', 
+            'reputation_change': -3,
+            'current_state': game_state.to_dict()
+        })
     
     customer.order.remove(ready_order.product_id)
     game_state.income += ready_order.product['price']
     game_state.reputation = min(100, game_state.reputation + 2)
-    game_state.ready_orders.remove(ready_order)
+    
+    if ready_order in game_state.ready_orders:
+        game_state.ready_orders.remove(ready_order)
     
     if len(customer.order) == 0:
-        game_state.queue.remove(customer)
+        if customer in game_state.queue:
+            game_state.queue.remove(customer)
         game_state.customers_served += 1
         return jsonify({
             'success': True,
             'message': f'{customer.name} 满意地离开了！收入 +{ready_order.product["price"]}',
             'income': game_state.income,
+            'reputation': game_state.reputation,
             'reputation_change': 2,
-            'customer_served': True
+            'customers_served': game_state.customers_served,
+            'customer_served': True,
+            'current_state': game_state.to_dict()
         })
     
     return jsonify({
         'success': True,
         'message': f'{customer.name} 收到了 {ready_order.product["name"]}，收入 +{ready_order.product["price"]}',
         'income': game_state.income,
-        'reputation_change': 2
+        'reputation': game_state.reputation,
+        'reputation_change': 2,
+        'customer_served': False,
+        'current_state': game_state.to_dict()
     })
 
 @app.route('/api/game/update', methods=['POST'])
