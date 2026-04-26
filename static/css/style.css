@@ -22,21 +22,21 @@
     --text-muted: rgba(255, 255, 255, 0.6);
     
     --border-radius: 16px;
-    --border-radius-sm: 10px;
-    --border-radius-lg: 20px;
+    --border-radius-sm: 12px;
+    --border-radius-lg: 24px;
     
     --shadow-sm: 0 2px 8px rgba(0, 0, 0, 0.2);
     --shadow-md: 0 4px 16px rgba(0, 0, 0, 0.3);
     --shadow-lg: 0 8px 32px rgba(0, 0, 0, 0.4);
     --shadow-glow: 0 0 20px rgba(233, 69, 96, 0.3);
     
-    --spacing-xs: 4px;
-    --spacing-sm: 8px;
-    --spacing-md: 12px;
-    --spacing-lg: 16px;
-    --spacing-xl: 20px;
-    --spacing-2xl: 24px;
-    --spacing-3xl: 32px;
+    --spacing-xs: 6px;
+    --spacing-sm: 10px;
+    --spacing-md: 16px;
+    --spacing-lg: 24px;
+    --spacing-xl: 32px;
+    --spacing-2xl: 40px;
+    --spacing-3xl: 48px;
     
     --transition-fast: 0.15s ease;
     --transition-normal: 0.3s ease;
@@ -216,8 +216,8 @@ body::before {
 
 .game-main {
     display: grid;
-    grid-template-columns: 320px 1fr 300px;
-    gap: var(--spacing-xl);
+    grid-template-columns: 340px 1fr 320px;
+    gap: var(--spacing-2xl);
     min-height: calc(100vh - 200px);
     align-items: start;
 }
@@ -230,13 +230,14 @@ body::before {
     top: var(--spacing-lg);
     max-height: calc(100vh - 180px);
     overflow-y: auto;
-    padding-right: var(--spacing-sm);
+    padding-right: var(--spacing-md);
 }
 
 .center-panel {
     display: flex;
     flex-direction: column;
-    gap: var(--spacing-xl);
+    gap: var(--spacing-2xl);
+    padding: 0 var(--spacing-md);
 }
 
 section {
@@ -321,12 +322,18 @@ section h2 {
 .customer-card {
     background: linear-gradient(135deg, var(--bg-card), var(--bg-card-hover));
     border-radius: var(--border-radius);
-    padding: var(--spacing-lg);
-    border: 2px solid rgba(255, 255, 255, 0.08);
+    padding: var(--spacing-xl) var(--spacing-lg);
+    border: 3px solid rgba(255, 255, 255, 0.08);
     transition: var(--transition-normal);
     cursor: pointer;
     position: relative;
     overflow: hidden;
+    min-height: 100px;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    user-select: none;
+    -webkit-user-select: none;
 }
 
 .customer-card::before {
@@ -459,13 +466,19 @@ section h2 {
 .product-card {
     background: linear-gradient(135deg, var(--bg-card), var(--bg-card-hover));
     border-radius: var(--border-radius);
-    padding: var(--spacing-xl) var(--spacing-lg);
+    padding: var(--spacing-xl);
     text-align: center;
-    border: 2px solid rgba(255, 255, 255, 0.08);
+    border: 3px solid rgba(255, 255, 255, 0.08);
     transition: var(--transition-normal);
     cursor: pointer;
     position: relative;
     overflow: hidden;
+    min-height: 140px;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    user-select: none;
+    -webkit-user-select: none;
 }
 
 .product-card::before {
@@ -565,10 +578,10 @@ section h2 {
 }
 
 .action-btn {
-    padding: var(--spacing-xl);
+    padding: var(--spacing-2xl) var(--spacing-xl);
     border: none;
     border-radius: var(--border-radius);
-    font-size: 1rem;
+    font-size: 1.1rem;
     font-weight: 600;
     cursor: pointer;
     transition: var(--transition-normal);
@@ -578,6 +591,9 @@ section h2 {
     gap: var(--spacing-sm);
     position: relative;
     overflow: hidden;
+    min-height: 100px;
+    user-select: none;
+    -webkit-user-select: none;
 }
 
 .action-btn::before {
@@ -731,21 +747,29 @@ section h2 {
 .ready-item {
     background: rgba(78, 205, 196, 0.15);
     border-radius: var(--border-radius-sm);
-    padding: var(--spacing-md);
+    padding: var(--spacing-lg);
     border-left: 4px solid var(--success-color);
     cursor: pointer;
     transition: var(--transition-normal);
+    min-height: 50px;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    user-select: none;
+    -webkit-user-select: none;
 }
 
 .ready-item:hover {
     background: rgba(78, 205, 196, 0.25);
     transform: translateX(4px);
+    box-shadow: var(--shadow-sm);
 }
 
 .ready-item.selected {
     border-color: var(--accent-color);
     background: rgba(255, 215, 0, 0.15);
-    box-shadow: 0 0 15px rgba(255, 215, 0, 0.2);
+    box-shadow: 0 0 15px rgba(255, 215, 0, 0.3);
+    border-left-width: 6px;
 }
 
 .order-header {
