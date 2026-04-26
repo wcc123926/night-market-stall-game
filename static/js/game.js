@@ -156,8 +156,18 @@ class NightMarketGame {
             }
             
             if (result.state) {
+                const prevQueue = this.gameState?.queue || [];
+                const prevQueueIds = prevQueue.map(c => c.id);
+                const newQueueIds = result.state.queue.map(c => c.id);
+                const newCustomers = result.state.queue.filter(c => !prevQueueIds.includes(c.id));
+                
                 this.gameState = result.state;
-                this.updateUI();
+                
+                if (newCustomers.length > 0) {
+                    newCustomers.forEach(c => {
+                        this.showToast(`${c.name} 来到了摊位！`, 'info');
+                    });
+                }
                 
                 if (result.customers_lost > 0) {
                     this.showToast(`${result.customers_lost} 位顾客等不及离开了...`, 'error');
@@ -166,6 +176,8 @@ class NightMarketGame {
                 if (result.orders_ready > 0) {
                     this.showToast('有订单制作完成了！', 'success');
                 }
+                
+                this.updateUI();
             }
         } catch (error) {
             console.error('更新游戏状态失败:', error);
@@ -222,12 +234,29 @@ class NightMarketGame {
             timerStat.classList.remove('warning');
         }
         
+        if (this.selectedCustomer) {
+            const customer = this.gameState.queue.find(c => c.id === this.selectedCustomer);
+            if (!customer) {
+                this.selectedCustomer = null;
+                document.querySelectorAll('.customer-card').forEach(c => c.classList.remove('selected'));
+            }
+        }
+        
+        if (this.selectedReadyOrder) {
+            const order = this.gameState.ready_orders.find(o => o.id === this.selectedReadyOrder);
+            if (!order) {
+                this.selectedReadyOrder = null;
+                document.querySelectorAll('.ready-item').forEach(i => i.classList.remove('selected'));
+            }
+        }
+        
         this.renderStock(this.gameState.stock);
         this.renderQueue(this.gameState.queue);
         this.renderPreparing(this.gameState.preparing_orders);
         this.renderReady(this.gameState.ready_orders);
         this.updateProducts();
         this.updateButtons();
+        this.updateSelectedInfo();
     }
 
     renderProducts() {
@@ -454,61 +483,116 @@ class NightMarketGame {
     }
 
     updateSelectedInfo() {
-        let info = '请先选择顾客，再选择商品';
+        let info = '';
+        let infoHtml = '';
         
-        if (this.selectedCustomer && this.selectedProduct) {
+        if (this.selectedReadyOrder && this.selectedCustomer) {
+            const order = this.gameState?.ready_orders?.find(o => o.id === this.selectedReadyOrder);
+            const customer = this.gameState?.queue?.find(c => c.id === this.selectedCustomer);
+            
+            if (order && customer) {
+                if (order.customer_id === customer.id) {
+                    if (customer.order.includes(order.product_id)) {
+                        infoHtml = `<span class="info-success">✅ 点击"交付"将 ${order.product.name} 交给 ${customer.name}</span>`;
+                    } else {
+                        infoHtml = `<span class="info-error">⚠️ ${customer.name} 已经完成了这个订单，请选择其他订单</span>`;
+                    }
+                } else {
+                    infoHtml = `<span class="info-warning">⚠️ 这份 ${order.product.name} 是给 ${order.customer_name} 的，不是 ${customer.name} 的</span>`;
+                }
+            }
+        } else if (this.selectedReadyOrder) {
+            const order = this.gameState?.ready_orders?.find(o => o.id === this.selectedReadyOrder);
+            if (order) {
+                const matchingCustomer = this.gameState?.queue?.find(c => c.id === order.customer_id);
+                if (matchingCustomer) {
+                    infoHtml = `已选订单: <strong>${order.product.name}</strong> (给 ${order.customer_name})<br>`;
+                    infoHtml += `<span class="info-hint">请点击顾客 <strong>${order.customer_name}</strong> 后再交付</span>`;
+                } else {
+                    infoHtml = `<span class="info-error">⚠️ ${order.customer_name} 已经离开了，这份订单作废了</span>`;
+                }
+            }
+        } else if (this.selectedCustomer && this.selectedProduct) {
             const customer = this.gameState?.queue?.find(c => c.id === this.selectedCustomer);
             const product = this.products[this.selectedProduct];
             
             if (customer && product) {
                 const hasOrder = customer.order.includes(this.selectedProduct);
                 if (hasOrder) {
-                    info = `为 ${customer.name} 制作 ${product.name}`;
+                    infoHtml = `<span class="info-success">✅ 点击"制作"为 ${customer.name} 制作 ${product.name}</span>`;
                 } else {
-                    info = `⚠️ ${customer.name} 没有点 ${product.name}`;
+                    infoHtml = `<span class="info-warning">⚠️ ${customer.name} 没有点 ${product.name}，请选择他点的商品</span>`;
                 }
             }
         } else if (this.selectedCustomer) {
             const customer = this.gameState?.queue?.find(c => c.id === this.selectedCustomer);
             if (customer) {
-                info = `已选中: ${customer.name}，请选择他点的商品`;
+                infoHtml = `已选顾客: <strong>${customer.name}</strong><br>`;
+                const orderItems = customer.order.map(pid => this.products[pid]?.name || '?').join('、');
+                infoHtml += `<span class="info-hint">订单: ${orderItems}</span><br>`;
+                infoHtml += `<span class="info-hint">请从菜单选择商品，或从已完成订单选择</span>`;
             }
         } else if (this.selectedProduct) {
             const product = this.products[this.selectedProduct];
             if (product) {
-                info = `已选择: ${product.name}，请先选择一位顾客`;
-            }
-        } else if (this.selectedReadyOrder && this.selectedCustomer) {
-            const order = this.gameState?.ready_orders?.find(o => o.id === this.selectedReadyOrder);
-            const customer = this.gameState?.queue?.find(c => c.id === this.selectedCustomer);
-            
-            if (order && customer) {
-                if (order.customer_id === customer.id) {
-                    info = `将 ${order.product.name} 交付给 ${customer.name}`;
+                infoHtml = `已选商品: <strong>${product.name}</strong> (¥${product.price})<br>`;
+                const matchingCustomers = this.gameState?.queue?.filter(c => c.order.includes(this.selectedProduct)) || [];
+                if (matchingCustomers.length > 0) {
+                    const names = matchingCustomers.map(c => c.name).join('、');
+                    infoHtml += `<span class="info-hint">点了这份的顾客: ${names}</span><br>`;
+                    infoHtml += `<span class="info-hint">请点击顾客后再制作</span>`;
                 } else {
-                    info = `⚠️ ${order.product.name} 是给 ${order.customer_name} 的`;
+                    infoHtml += `<span class="info-hint">当前没有顾客点这份商品</span>`;
                 }
             }
-        } else if (this.selectedReadyOrder) {
-            const order = this.gameState?.ready_orders?.find(o => o.id === this.selectedReadyOrder);
-            if (order) {
-                info = `已选中: ${order.product.name}，请选择顾客 ${order.customer_name}`;
-            }
+        } else {
+            infoHtml = `<span class="info-hint">💡 操作提示：可以先选顾客再选商品，也可以先选商品再选顾客</span>`;
         }
         
-        this.elements.selectedInfo.innerHTML = `<p>${info}</p>`;
+        this.elements.selectedInfo.innerHTML = `<p>${infoHtml}</p>`;
     }
 
     updateButtons() {
-        const canPrepare = this.selectedCustomer && this.selectedProduct && this.isGameRunning;
-        const canDeliver = this.selectedReadyOrder && this.selectedCustomer && this.isGameRunning;
+        let canPrepare = false;
+        let canDeliver = false;
+        
+        if (this.selectedCustomer && this.selectedProduct && this.isGameRunning) {
+            const customer = this.gameState?.queue?.find(c => c.id === this.selectedCustomer);
+            if (customer && customer.order.includes(this.selectedProduct)) {
+                const stock = this.gameState?.stock?.[this.selectedProduct] || 0;
+                canPrepare = stock > 0;
+            }
+        }
+        
+        if (this.selectedReadyOrder && this.selectedCustomer && this.isGameRunning) {
+            const order = this.gameState?.ready_orders?.find(o => o.id === this.selectedReadyOrder);
+            const customer = this.gameState?.queue?.find(c => c.id === this.selectedCustomer);
+            if (order && customer) {
+                canDeliver = true;
+            }
+        }
         
         this.elements.btnPrepare.disabled = !canPrepare;
         this.elements.btnDeliver.disabled = !canDeliver;
     }
 
     async prepareOrder() {
-        if (!this.selectedCustomer || !this.selectedProduct) return;
+        if (!this.selectedCustomer || !this.selectedProduct) {
+            this.showToast('请先选择顾客和商品', 'warning');
+            return;
+        }
+        
+        const customer = this.gameState?.queue?.find(c => c.id === this.selectedCustomer);
+        if (!customer) {
+            this.showToast('顾客不在队列中', 'error');
+            this.selectedCustomer = null;
+            return;
+        }
+        
+        if (!customer.order.includes(this.selectedProduct)) {
+            this.showToast(`${customer.name} 没有点 ${this.products[this.selectedProduct].name}`, 'error');
+            return;
+        }
         
         try {
             const response = await fetch('/api/order/prepare', {
@@ -523,9 +607,15 @@ class NightMarketGame {
             
             if (result.success) {
                 this.showToast(result.message, 'success');
+                
+                const product = this.products[this.selectedProduct];
+                this.gameState.stock[this.selectedProduct] -= 1;
+                this.gameState.preparing_orders.push(result.order);
+                
                 this.selectedProduct = null;
                 document.querySelectorAll('.product-card').forEach(c => c.classList.remove('selected'));
-                this.updateSelectedInfo();
+                
+                this.updateUI();
             } else {
                 this.showToast(result.message, 'error');
             }
@@ -536,7 +626,10 @@ class NightMarketGame {
     }
 
     async deliverOrder() {
-        if (!this.selectedReadyOrder || !this.selectedCustomer) return;
+        if (!this.selectedReadyOrder || !this.selectedCustomer) {
+            this.showToast('请先选择已完成的订单和顾客', 'warning');
+            return;
+        }
         
         try {
             const response = await fetch('/api/order/deliver', {
@@ -551,19 +644,35 @@ class NightMarketGame {
             
             if (result.success) {
                 this.showToast(result.message, 'success');
+                
+                if (result.current_state) {
+                    this.gameState = result.current_state;
+                }
+                
                 this.selectedReadyOrder = null;
                 
                 if (result.customer_served) {
                     this.selectedCustomer = null;
                     document.querySelectorAll('.customer-card').forEach(c => c.classList.remove('selected'));
                 }
-                this.updateSelectedInfo();
+                
+                document.querySelectorAll('.ready-item').forEach(i => i.classList.remove('selected'));
+                this.updateUI();
             } else {
                 this.showToast(result.message, 'error');
-                if (result.reputation_change) {
-                    this.selectedReadyOrder = null;
-                    this.updateSelectedInfo();
+                
+                if (result.current_state) {
+                    this.gameState = result.current_state;
                 }
+                
+                if (result.reputation_change) {
+                    if (result.message.includes('已经离开了')) {
+                        this.selectedReadyOrder = null;
+                        document.querySelectorAll('.ready-item').forEach(i => i.classList.remove('selected'));
+                    }
+                }
+                
+                this.updateUI();
             }
         } catch (error) {
             console.error('交付订单失败:', error);
